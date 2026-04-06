@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Local AI Assistant</title>
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+body { background:#f4f4f9; }
+.container { display:flex; height:100vh; }
+
+.sidebar {
+    width:260px; background:#202123; color:#fff;
+    padding:15px; display:flex; flex-direction:column;
+}
+.new-chat-btn {
+    border:1px solid #444; background:none; color:#fff;
+    padding:12px; border-radius:5px; cursor:pointer;
+    margin-bottom:20px;
+}
+.new-chat-btn:hover { background:#2b2c2f; }
+
+.history-label { font-size:12px; color:#aaa; margin-bottom:10px; }
+.history-item { padding:10px; border-radius:5px; cursor:pointer; }
+.history-item:hover { background:#2b2c2f; }
+
+.chat-area { flex:1; display:flex; flex-direction:column; background:#fff; }
+header { padding:18px; border-bottom:1px solid #eee; font-weight:bold; text-align:center; }
+
+.messages { flex:1; padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; }
+
+.message {
+    max-width:75%; padding:12px 16px;
+    border-radius:15px; font-size:15px;
+    white-space:pre-wrap;
+    word-wrap:break-word;
+}
+.user { align-self:flex-end; background:#007bff; color:#fff; }
+.bot { align-self:flex-start; background:#f1f1f2; }
+
+.input-area { padding:20px; border-top:1px solid #eee; }
+.input-wrapper {
+    display:flex; align-items:center;
+    border:1px solid #ddd; border-radius:10px;
+    padding:8px 12px; max-width:900px; margin:auto;
+}
+
+#userInput { flex:1; border:none; outline:none; font-size:15px; }
+
+.upload-container { position:relative; margin-right:8px; }
+.upload-trigger { background:none; border:none; font-size:22px; cursor:pointer; }
+
+.upload-dropdown {
+    display:none; position:absolute; bottom:45px; left:0;
+    background:#fff; border:1px solid #ddd; border-radius:8px; width:150px;
+}
+.upload-dropdown.show { display:block; }
+
+.dropdown-item { padding:12px; cursor:pointer; display:flex; gap:8px; }
+.dropdown-item:hover { background:#f5f5f5; }
+
+#sendBtn {
+    background:#007bff; color:#fff;
+    border:none; padding:8px 18px; border-radius:6px; cursor:pointer;
+}
+
+#fileBadge { font-size:13px; color:#555; margin-top:6px; max-width:900px; margin:auto; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<aside class="sidebar">
+    <button class="new-chat-btn" id="newChatBtn">+ New Chat</button>
+    <p class="history-label">Recent History</p>
+    <div id="historyList"></div>
+</aside>
+
+<main class="chat-area">
+<header>Local AI Assistant</header>
+
+<div class="messages" id="messageDisplay">
+</div>
+
+<footer class="input-area">
+    <div class="input-wrapper">
+        <div class="upload-container">
+            <button class="upload-trigger" id="uploadTrigger">📎</button>
+            <div class="upload-dropdown" id="uploadDropdown">
+                <label class="dropdown-item">
+                    🖼️ Image
+                    <input type="file" id="imgUpload" name="file" accept="image/*" hidden>
+                </label>
+                <label class="dropdown-item">
+                    📄 PDF
+                    <input type="file" id="pdfUpload" name="file" accept="application/pdf" hidden>
+                </label>
+            </div>
+        </div>
+
+        <input id="userInput" placeholder="Type your question..." />
+        <button id="sendBtn">Send</button>
+    </div>
+
+    <div id="fileBadge"></div>
+</footer>
+</main>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+
+const userInput = document.getElementById("userInput");
+const sendBtn = document.getElementById("sendBtn");
+const messageDisplay = document.getElementById("messageDisplay");
+const uploadTrigger = document.getElementById("uploadTrigger");
+const uploadDropdown = document.getElementById("uploadDropdown");
+
+let uploadedFile = null;
+let uploadedType = null;
+
+const imgInput = document.getElementById("imgUpload");
+const pdfInput = document.getElementById("pdfUpload");
+
+imgInput.addEventListener("change", () => {
+    uploadedFile = imgInput.files[0];
+    uploadedType = "image";
+    document.getElementById("fileBadge").innerText = "Image ready: " + uploadedFile.name;
+});
+
+pdfInput.addEventListener("change", () => {
+    uploadedFile = pdfInput.files[0];
+    uploadedType = "pdf";
+    document.getElementById("fileBadge").innerText = "PDF ready: " + uploadedFile.name;
+});
+
+uploadTrigger.onclick = e => {
+    e.stopPropagation();
+    uploadDropdown.classList.toggle("show");
+};
+
+window.onclick = () => uploadDropdown.classList.remove("show");
+
+function addMessage(text, sender) {
+    const div = document.createElement("div");
+    div.className = "message " + sender;
+    div.innerText = text;
+    messageDisplay.appendChild(div);
+    messageDisplay.scrollTop = messageDisplay.scrollHeight;
+    return div;
+}
+
+function streamMessage(text, element, speed = 10) {
+    element.innerText = "";
+    let i = 0;
+
+    function typeChar() {
+        if (i < text.length) {
+            element.innerText += text.charAt(i);
+            i++;
+            messageDisplay.scrollTop = messageDisplay.scrollHeight;
+            setTimeout(typeChar, speed);
+        }
+    }
+
+    typeChar();
+}
+
+function sendMessage() {
+    const text = userInput.value.trim();
+
+    if (!text && uploadedFile) {
+        alert("Please enter a question about the uploaded file.");
+        return;
+    }
+
+    if (!text) return;
+
+    addMessage(text, "user");
+    userInput.value = "";
+
+    const loadingMsg = document.createElement("div");
+    loadingMsg.className = "message bot";
+    loadingMsg.innerText = "Thinking...";
+    messageDisplay.appendChild(loadingMsg);
+    messageDisplay.scrollTop = messageDisplay.scrollHeight;
+
+    if (!uploadedFile) {
+        fetch(API + "/chat", {
+            method:"POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ message: text })
+        })
+        .then(r => r.json())
+        .then(d => {
+            messageDisplay.removeChild(loadingMsg);
+            const botMsg = addMessage("", "bot");
+            streamMessage(d.response, botMsg);
+        })
+        .catch(err => {
+            messageDisplay.removeChild(loadingMsg);
+            addMessage("UI ERROR: " + err, "bot");
+        });
+        return;
+    }
+
+    const form = new FormData();
+    form.append("file", uploadedFile);
+    form.append("question", text);
+
+    const endpoint = uploadedType === "image" ? "/image" : "/pdf";
+
+    fetch(API + endpoint, {
+        method:"POST",
+        body: form
+    })
+    .then(r => r.json())
+    .then(d => {
+        messageDisplay.removeChild(loadingMsg);
+        const botMsg = addMessage("", "bot");
+        streamMessage(d.response, botMsg);
+    })
+    .catch(err => {
+        messageDisplay.removeChild(loadingMsg);
+        addMessage("UI ERROR: " + err, "bot");
+    });
+
+    uploadedFile = null;
+    uploadedType = null;
+    document.getElementById("fileBadge").innerText = "";
+    imgInput.value = "";
+    pdfInput.value = "";
+}
+
+sendBtn.onclick = sendMessage;
+
+userInput.addEventListener("keypress", e => {
+    if (e.key === "Enter") sendMessage();
+});
+
+document.getElementById("newChatBtn").onclick = () => {
+    messageDisplay.innerHTML = `<div class="message bot">New chat started.</div>`;
+    uploadedFile = null;
+    uploadedType = null;
+    document.getElementById("fileBadge").innerText = "";
+    imgInput.value = "";
+    pdfInput.value = "";
+};
+</script>
+
+</body>
+</html>

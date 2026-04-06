@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+pillow
+pdfplumber
+pytesseract
+faiss-cpu
+sentence-transformers
+numpy
